@@ -3,7 +3,7 @@ import socket
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -213,6 +213,35 @@ class LocationViewSet(NautobotModelViewSet):
             )
 
         return Response(result)
+
+    @extend_schema(
+        filters=False,
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(detail=True, url_path="device-counts")
+    def device_counts(self, request, pk):
+        """
+        Return the number of Devices per Status and per Role for this Location and its descendants.
+
+        The response is `{"statuses": [{"id", "name", "count"}, ...], "roles": [{"id", "name", "count"}, ...]}`.
+        Only Devices the requesting user is permitted to view are counted.
+        """
+        obj = get_object_or_404(self.queryset, pk=pk)
+        descendants_pks = obj.cacheable_descendants_pks(include_self=True, restrict_to_user=request.user)
+        # order_by() clears any default model ordering so it doesn't leak into the GROUP BY.
+        devices = Device.objects.restrict(request.user, "view").filter(location__in=descendants_pks).order_by()
+
+        statuses = devices.values("status_id", "status__name").annotate(count=Count("pk")).order_by("status__name")
+        roles = devices.values("role_id", "role__name").annotate(count=Count("pk")).order_by("role__name")
+
+        return Response(
+            {
+                "statuses": [
+                    {"id": row["status_id"], "name": row["status__name"], "count": row["count"]} for row in statuses
+                ],
+                "roles": [{"id": row["role_id"], "name": row["role__name"], "count": row["count"]} for row in roles],
+            }
+        )
 
 
 #

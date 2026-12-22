@@ -756,6 +756,40 @@ class LocationTest(APIViewTestCases.APIViewTestCase, APIViewTestCases.TreeModelA
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["time_zone"], None)
 
+    def test_device_counts(self):
+        """
+        Test that device-counts returns Device counts per status and per role for a Location and its descendants.
+        """
+        device_status = Status.objects.get_for_model(Device).first()
+        device_role = Role.objects.get_for_model(Device).first()
+        for name in ("Count Device 1", "Count Device 2"):
+            Device.objects.create(
+                name=name,
+                location=self.loc2,  # a descendant of loc1
+                device_type=DeviceType.objects.first(),
+                role=device_role,
+                status=device_status,
+            )
+
+        self.add_permissions("dcim.view_location", "dcim.view_device")
+        url = reverse("dcim-api:location-device-counts", kwargs={"pk": self.loc1.pk})
+        response = self.client.get(url, **self.header)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        # Expected values are computed independently from the ORM over the Location and its descendants.
+        devices = Device.objects.filter(location__in=self.loc1.cacheable_descendants_pks(include_self=True))
+        expected_statuses = {}
+        expected_roles = {}
+        for device in devices:
+            expected_statuses[device.status_id] = expected_statuses.get(device.status_id, 0) + 1
+            expected_roles[device.role_id] = expected_roles.get(device.role_id, 0) + 1
+
+        data = response.json()
+        self.assertEqual({row["id"]: row["count"] for row in data["statuses"]}, expected_statuses)
+        self.assertEqual({row["id"]: row["count"] for row in data["roles"]}, expected_roles)
+        self.assertGreaterEqual(expected_statuses[device_status.pk], 2)
+        self.assertGreaterEqual(expected_roles[device_role.pk], 2)
+
 
 class RackGroupTest(APIViewTestCases.APIViewTestCase, APIViewTestCases.TreeModelAPIViewTestCaseMixin):
     model = RackGroup
