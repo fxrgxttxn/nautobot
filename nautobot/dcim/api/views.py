@@ -3,7 +3,7 @@ import socket
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -213,6 +213,28 @@ class LocationViewSet(NautobotModelViewSet):
             )
 
         return Response(result)
+
+    @extend_schema(
+        filters=False,
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(detail=True, url_path="device-counts")
+    def device_counts(self, request, pk):
+        """Retrieve the number of Devices per status and per role in this Location and its descendants."""
+        obj = get_object_or_404(self.queryset, pk=pk)
+        descendants_pks = obj.cacheable_descendants_pks(include_self=True, restrict_to_user=request.user)
+        devices = Device.objects.restrict(request.user, "view").filter(location__in=descendants_pks)
+
+        def _counts(field):
+            rows = (
+                devices.order_by()
+                .values(f"{field}__id", f"{field}__name")
+                .annotate(count=Count("pk"))
+                .order_by(f"{field}__name")
+            )
+            return [{"id": r[f"{field}__id"], "name": r[f"{field}__name"], "count": r["count"]} for r in rows]
+
+        return Response({"statuses": _counts("status"), "roles": _counts("role")})
 
 
 #
