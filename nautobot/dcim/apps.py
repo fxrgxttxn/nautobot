@@ -31,4 +31,5 @@ class DCIMConfig(NautobotConfig):
         from nautobot.dcim.custom_validators import custom_validators
 
         register_custom_validators(custom_validators)
-        import nautobot.dcim.signals  # ruff: ignore[unused-import]  # this import registers the signal handlers
+        import nautobot.dcim.jobs  # ruff: ignore[unused-import]  # this import registers the jobs
+        import nautobot.dcim.signals # ruff: ignore[unused-import]  # this import registers the signal handlers
