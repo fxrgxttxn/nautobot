@@ -1,0 +1,6 @@
+# Оценка ArchGuard: рецензировать PR в любую ветку (ветки ag/*-base — базовые версии).
+reviews:
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: [".*"]
