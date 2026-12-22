@@ -1,3 +1,4 @@
+import csv
 import datetime
 import random
 import re
@@ -48,6 +49,7 @@ from nautobot.ipam.choices import IPAddressTypeChoices, PrefixTypeChoices, Servi
 from nautobot.ipam.models import (
     IPAddress,
     IPAddressRange,
+    IPAddressToInterface,
     Namespace,
     Prefix,
     RIR,
@@ -497,6 +499,50 @@ class PrefixTestCase(ViewTestCases.PrimaryObjectViewTestCase, ViewTestCases.List
         self.assertNotIn("Invalid filters were specified", content)
         for prefix in prefixes:
             self.assertNotIn(prefix.get_absolute_url(), content, msg=content)
+
+    @override_settings(EXEMPT_VIEW_PERMISSIONS=["*"])
+    def test_prefix_ipaddresses_export_csv(self):
+        """The export lists each IP in the prefix with its assigned interface and device."""
+        ip_status = Status.objects.get_for_model(IPAddress).first()
+        instance = Prefix.objects.create(
+            prefix="5.5.20.0/24",
+            namespace=self.namespace,
+            type=PrefixTypeChoices.TYPE_NETWORK,
+            status=self.statuses[1],
+        )
+        location = Location.objects.filter(location_type=LocationType.objects.get(name="Campus")).first()
+        devicetype = DeviceType.objects.create(manufacturer=Manufacturer.objects.first(), model="Export Device Type")
+        device = Device.objects.create(
+            name="Export Device",
+            location=location,
+            device_type=devicetype,
+            role=Role.objects.get_for_model(Device).first(),
+            status=Status.objects.get_for_model(Device).first(),
+        )
+        interface = Interface.objects.create(
+            device=device,
+            name="Export Interface",
+            status=Status.objects.get_for_model(Interface).first(),
+        )
+        assigned_ip = IPAddress.objects.create(address="5.5.20.1/24", status=ip_status, namespace=self.namespace)
+        IPAddressToInterface.objects.create(ip_address=assigned_ip, interface=interface)
+        IPAddress.objects.create(address="5.5.20.2/24", status=ip_status, namespace=self.namespace)
+
+        url = reverse("ipam:prefix_ipaddresses_export", args=(instance.pk,))
+        response = self.client.get(url)
+        self.assertHttpStatus(response, 200)
+        self.assertEqual(response["Content-Type"], "text/csv")
+        self.assertIn("attachment", response["Content-Disposition"])
+
+        rows = list(csv.reader(response.content.decode().splitlines()))
+        self.assertEqual(
+            rows,
+            [
+                ["address", "status", "interface", "device"],
+                ["5.5.20.1/24", str(ip_status), "Export Interface", "Export Device"],
+                ["5.5.20.2/24", str(ip_status), "", ""],
+            ],
+        )
 
     @override_settings(EXEMPT_VIEW_PERMISSIONS=["*"])
     def test_prefix_ipaddresses_table_list_includes_child_ips(self):

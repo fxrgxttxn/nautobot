@@ -1,3 +1,4 @@
+import csv
 import logging
 
 from django.conf import settings
@@ -8,7 +9,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, models, transaction
 from django.db.models import ExpressionWrapper, Prefetch, ProtectedError
 from django.forms.models import model_to_dict
-from django.http.response import HttpResponseRedirect
+from django.http.response import HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
@@ -689,6 +690,12 @@ class PrefixUIViewSet(NautobotUIViewSet):
                 render_on_tab_id=["ip-addresses"],
                 template_path="ipam/inc/toggle_available.html",
             ),
+            object_detail.Button(
+                weight=150,
+                label="Export CSV",
+                render_on_tab_id=["ip-addresses"],
+                template_path="ipam/inc/export_ip_addresses_button.html",
+            ),
             ui.AddIPAddressButton(
                 weight=200,
                 label="Add an IP Address",
@@ -926,6 +933,60 @@ class PrefixUIViewSet(NautobotUIViewSet):
                 "badge_count_override": ipaddresses.count(),
             }
         )
+
+    @action(
+        detail=True,
+        url_path="ip-addresses/export",
+        url_name="ipaddresses_export",
+        custom_view_base_action="view",
+        custom_view_additional_permissions=["ipam.view_ipaddress"],
+    )
+    def ip_addresses_export(self, request, *args, **kwargs):
+        """
+        Export the IP addresses within this prefix as CSV.
+
+        One row is written per interface assignment, so an address assigned to several interfaces appears once per
+        interface. Addresses with no interface assignment get a single row with blank interface and device columns.
+        Only interfaces the user is permitted to view are included.
+        """
+        instance = self.get_object()
+        viewable_interfaces = Interface.objects.restrict(request.user, "view")
+        ip_addresses = (
+            instance.get_all_ips()
+            .restrict(request.user, "view")
+            .select_related("status")
+            .prefetch_related(
+                Prefetch(
+                    "interface_assignments",
+                    queryset=IPAddressToInterface.objects.filter(
+                        interface__isnull=False, interface__in=viewable_interfaces
+                    ).select_related("interface__device"),
+                )
+            )
+        )
+
+        prefix_slug = str(instance.prefix).replace("/", "_")
+        filename = f"{settings.BRANDING_PREPENDED_FILENAME}prefix_{prefix_slug}_ip_addresses.csv"
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+
+        writer = csv.writer(response)
+        writer.writerow(["address", "status", "interface", "device"])
+        for ip_address in ip_addresses:
+            assignments = ip_address.interface_assignments.all()
+            if not assignments:
+                writer.writerow([str(ip_address), str(ip_address.status), "", ""])
+                continue
+            for assignment in assignments:
+                writer.writerow(
+                    [
+                        str(ip_address),
+                        str(ip_address.status),
+                        assignment.interface.name,
+                        str(assignment.interface.device),
+                    ]
+                )
+        return response
 
     @action(
         detail=True,
