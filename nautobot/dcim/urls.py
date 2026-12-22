@@ -69,6 +69,12 @@ router.register("virtual-chassis", views.VirtualChassisUIViewSet)
 router.register("virtual-device-contexts", views.VirtualDeviceContextUIViewSet)
 
 urlpatterns = [
+    # Reports
+    path(
+        "reports/devices-without-primary-ip4/",
+        views.DevicesWithoutPrimaryIPv4ReportView.as_view(),
+        name="report_devices_without_primary_ip4",
+    ),
     # Locations
     path(
         "locations/<uuid:pk>/migrate-data-to-contact/",

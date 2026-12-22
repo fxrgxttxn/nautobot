@@ -1213,6 +1213,41 @@ class RackElevationListView(generic.ObjectListView):
 
 
 #
+# Reports
+#
+
+
+class DevicesWithoutPrimaryIPv4ReportView(LoginRequiredMixin, View):
+    """Report listing Devices that have no primary IPv4 address, grouped by Location."""
+
+    template_name = "dcim/report_devices_without_primary_ip4.html"
+
+    def get(self, request):
+        if not request.user.has_perm("dcim.view_device"):
+            raise PermissionDenied("You do not have permission to view devices.")
+
+        devices = (
+            Device.objects.restrict(request.user, "view")
+            .filter(primary_ip4__isnull=True)
+            .select_related("location", "status", "role")
+            .order_by("location__name", "name")
+        )
+        grouped = OrderedDict()
+        for device in devices:
+            grouped.setdefault(device.location, []).append(device)
+
+        return render(
+            request,
+            self.template_name,
+            {
+                "title": "Devices Without Primary IPv4",
+                "grouped_devices": list(grouped.items()),
+                "total_count": len(devices),
+            },
+        )
+
+
+#
 # Rack reservations
 #
 
