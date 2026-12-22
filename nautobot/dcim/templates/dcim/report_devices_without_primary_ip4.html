@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ title }}{% endblock title %}
+
+{% block content %}
+    <h1>{{ title }}</h1>
+    <p>{{ total_count }} device{{ total_count|pluralize }} without a primary IPv4 address.</p>
+    {% for location, devices in grouped_devices %}
+        <div class="card mb-3">
+            <div class="card-header">
+                {% if location %}
+                    <a href="{{ location.get_absolute_url }}">{{ location }}</a>
+                {% else %}
+                    No location
+                {% endif %}
+                <span class="badge text-bg-secondary">{{ devices|length }}</span>
+            </div>
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Device</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for device in devices %}
+                        <tr>
+                            <td><a href="{{ device.get_absolute_url }}">{{ device }}</a></td>
+                            <td>{{ device.role|default:"—" }}</td>
+                            <td>{{ device.status|default:"—" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% empty %}
+        <div class="alert alert-success">All devices have a primary IPv4 address.</div>
+    {% endfor %}
+{% endblock content %}
