@@ -4843,6 +4843,43 @@ class InterfaceTestCase(ViewTestCases.DeviceComponentViewTestCase):
         self.assertFalse(Interface.objects.filter(name__startswith="Breakout ").exists())
 
 
+class DevicesWithoutPrimaryIPv4ReportViewTestCase(ModelViewTestCase):
+    """Behavioral tests for `DevicesWithoutPrimaryIPv4ReportView`."""
+
+    model = Device
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.url = reverse("dcim:devices_without_primary_ipv4_report")
+        cls.no_ipv4_device = create_test_device("Report Device Without IPv4")
+        cls.with_ipv4_device = create_test_device("Report Device With IPv4")
+        ip = IPAddress.objects.create(
+            address="10.99.0.1/24",
+            namespace=Namespace.objects.first(),
+            status=Status.objects.get_for_model(IPAddress).first(),
+        )
+        # Set the FK directly to avoid model validation that requires the IP to be assigned to an interface.
+        Device.objects.filter(pk=cls.with_ipv4_device.pk).update(primary_ip4=ip)
+
+    def test_lists_only_devices_without_primary_ipv4(self):
+        self.add_permissions("dcim.view_device")
+        response = self.client.get(self.url)
+        self.assertHttpStatus(response, 200)
+        body = extract_page_body(response.content.decode(response.charset))
+        self.assertIn(self.no_ipv4_device.name, body)
+        self.assertNotIn(self.with_ipv4_device.name, body)
+
+    def test_devices_are_grouped_under_their_location(self):
+        self.add_permissions("dcim.view_device")
+        response = self.client.get(self.url)
+        self.assertHttpStatus(response, 200)
+        self.assertEqual(response.context["device_count"], 1)
+        self.assertEqual(len(response.context["location_groups"]), 1)
+        group = response.context["location_groups"][0]
+        self.assertEqual(group["location"], self.no_ipv4_device.location)
+        self.assertEqual(group["devices"], [self.no_ipv4_device])
+
+
 class BulkDisconnectViewTestCase(ModelViewTestCase):
     """Behavioral tests for `BulkDisconnectView` via its `InterfaceBulkDisconnectView` subclass.
 
