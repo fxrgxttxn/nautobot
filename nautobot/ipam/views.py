@@ -1,3 +1,5 @@
+import csv
+import io
 import logging
 
 from django.conf import settings
@@ -8,6 +10,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, models, transaction
 from django.db.models import ExpressionWrapper, Prefetch, ProtectedError
 from django.forms.models import model_to_dict
+from django.http import HttpResponse
 from django.http.response import HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -698,6 +701,15 @@ class PrefixUIViewSet(NautobotUIViewSet):
                 required_permissions=["ipam.add_ipaddress"],
                 render_on_tab_id=["ip-addresses"],
             ),
+            object_detail.Button(
+                weight=150,
+                label="Export IPs (CSV)",
+                link_name="ipam:prefix_ipaddresses_export",
+                color=ButtonActionColorChoices.EXPORT,
+                icon="mdi-database-export",
+                required_permissions=["ipam.view_ipaddress"],
+                render_on_tab_id=["ip-addresses"],
+            ),
             ui.AddIPAddressRangeButton(
                 weight=100,
                 label="Add IP Address Range",
@@ -926,6 +938,49 @@ class PrefixUIViewSet(NautobotUIViewSet):
                 "badge_count_override": ipaddresses.count(),
             }
         )
+
+    @action(
+        detail=True,
+        url_path="ip-addresses/export",
+        url_name="ipaddresses_export",
+        custom_view_base_action="view",
+        custom_view_additional_permissions=["ipam.view_ipaddress"],
+    )
+    def ip_addresses_export(self, request, *args, **kwargs):
+        """Export the IP addresses within this Prefix, with their assigned interface(s) and device(s), as CSV."""
+        instance = self.get_object()
+        ipaddresses = (
+            instance.get_all_ips()
+            .restrict(request.user, "view")
+            .prefetch_related(
+                "interface_assignments__interface__device",
+                "interface_assignments__vm_interface__virtual_machine",
+            )
+            .order_by("host", "mask_length")
+        )
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["address", "interface", "device"])
+        for ip in ipaddresses:
+            assignments = list(ip.interface_assignments.all())
+            if not assignments:
+                writer.writerow([str(ip.address), "", ""])
+                continue
+            for assignment in assignments:
+                if assignment.interface is not None:
+                    interface_name = assignment.interface.name
+                    device_name = assignment.interface.device.name if assignment.interface.device else ""
+                elif assignment.vm_interface is not None:
+                    interface_name = assignment.vm_interface.name
+                    device_name = assignment.vm_interface.virtual_machine.name
+                else:
+                    interface_name = device_name = ""
+                writer.writerow([str(ip.address), interface_name, device_name])
+
+        response = HttpResponse(output.getvalue(), content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="prefix_ip_addresses.csv"'
+        return response
 
     @action(
         detail=True,
