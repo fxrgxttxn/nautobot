@@ -204,6 +204,16 @@ menu_items = (
                             ),
                         ),
                     ),
+                    NavMenuItem(
+                        link="dcim:devices_without_primary_ipv4_report",
+                        name="Devices Without Primary IPv4",
+                        weight=800,
+                        permissions=[
+                            "dcim.view_device",
+                        ],
+                        buttons=(),
+                        searchable=False,
+                    ),
                 ),
             ),
             NavMenuGroup(

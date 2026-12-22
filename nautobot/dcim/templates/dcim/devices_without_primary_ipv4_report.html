@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load ui_framework %}
+
+{% block breadcrumbs_wrapper %}{% render_breadcrumbs %}{% endblock %}
+
+{% block content %}
+    <div class="d-flex justify-content-between align-items-center mb-16">
+        <p class="text-secondary mb-0">
+            Devices with no primary IPv4 address, grouped by location.
+        </p>
+        <span class="badge bg-secondary">{{ device_count }} device{{ device_count|pluralize }}</span>
+    </div>
+
+    {% for group in location_groups %}
+        <div class="card mb-16">
+            <div class="card-header">
+                <strong>
+                    <a href="{{ group.location.get_absolute_url }}">{{ group.location.name }}</a>
+                </strong>
+                <span class="text-secondary ms-2">({{ group.devices|length }})</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Device</th>
+                            <th scope="col">Device Type</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for device in group.devices %}
+                            <tr>
+                                <td>
+                                    <a href="{{ device.get_absolute_url }}">{{ device.name|default:device.pk }}</a>
+                                </td>
+                                <td>{{ device.device_type }}</td>
+                                <td>{{ device.status }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% empty %}
+        <div class="card mb-16">
+            <div class="card-body text-center text-secondary">
+                <em>No devices without a primary IPv4 address were found.</em>
+            </div>
+        </div>
+    {% endfor %}
+{% endblock %}

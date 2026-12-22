@@ -5895,6 +5895,42 @@ class ConnectionsListView(generic.ObjectListView):
     pass
 
 
+class DevicesWithoutPrimaryIPv4ReportView(generic.GenericView):
+    """Report listing devices that have no primary IPv4 address, grouped by location."""
+
+    template_name = "dcim/devices_without_primary_ipv4_report.html"
+    view_titles = Titles(titles={"*": "Devices Without Primary IPv4"})
+
+    def get(self, request):
+        if not request.user.has_perm("dcim.view_device"):
+            return self.handle_no_permission()
+
+        devices = (
+            Device.objects.restrict(request.user, "view")
+            .filter(primary_ip4__isnull=True)
+            .select_related("location", "device_type", "status")
+            .order_by("location__name", "name")
+        )
+
+        # Devices are ordered by location name, so the groups come out in name order too.
+        groups = defaultdict(list)
+        for device in devices:
+            groups[device.location].append(device)
+
+        return render(
+            request,
+            self.template_name,
+            {
+                "view_titles": self.get_view_titles(),
+                "location_groups": [
+                    {"location": location, "devices": location_devices}
+                    for location, location_devices in groups.items()
+                ],
+                "device_count": sum(len(location_devices) for location_devices in groups.values()),
+            },
+        )
+
+
 class ConsoleConnectionsListView(ConnectionsListView):
     # `select_related("device")` feeds the `device` column (`ConsolePort.parent` -> `self.device`) and
     # the GenericPrefetch feeds `path`, `path.destination`, and the destination's `parent`. Both are

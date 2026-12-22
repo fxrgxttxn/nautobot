@@ -164,6 +164,11 @@ urlpatterns = [
     ),
     # Devices
     path(
+        "devices/without-primary-ipv4/",
+        views.DevicesWithoutPrimaryIPv4ReportView.as_view(),
+        name="devices_without_primary_ipv4_report",
+    ),
+    path(
         "devices/<uuid:pk>/console-ports/add/",
         RedirectView.as_view(
             url="/dcim/console-ports/add/?device=%(pk)s&return_url=/dcim/devices/%(pk)s/console-ports/"
