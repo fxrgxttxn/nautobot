@@ -156,6 +156,7 @@ def import_jobs(sender=None, **kwargs):
     """
     with registry_jobs_lock:
         import nautobot.core.jobs  # ruff: ignore[unused-import]
+        import nautobot.dcim.jobs  # ruff: ignore[unused-import]
         import nautobot.ipam.jobs  # ruff: ignore[unused-import]
 
         _import_jobs_from_jobs_root()
